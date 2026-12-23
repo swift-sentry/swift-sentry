@@ -1,7 +1,7 @@
 import Foundation
 
 /// This class represents a Sentry DSN that can be obtained from the Settings page of a project.
-struct Dsn {
+package struct Dsn: Sendable {
     /// The protocol to be used to access the resource
     let scheme: String
 
@@ -12,7 +12,7 @@ struct Dsn {
     let port: Int
 
     /// The public key to authenticate the SDK
-    let publicKey: String
+    package let publicKey: String
 
     /// The secret key to authenticate the SDK
     let secretKey: String?
@@ -51,7 +51,7 @@ struct Dsn {
      * - parameters:
      *   - value: The string to parse
      */
-    init(fromString value: String) throws {
+    package init(fromString value: String) throws {
         guard let parsedDsn = URL(string: value) else {
             throw Sentry.SwiftSentryError.InvalidArgumentException("The \"\(value)\" DSN is invalid.")
         }
@@ -109,11 +109,11 @@ struct Dsn {
     }
 
     /// Returns the URL of the API for the envelope endpoint.
-    func getEnvelopeApiEndpointUrl() -> String {
+    package func getEnvelopeApiEndpointUrl() -> String {
         getBaseEndpointUrl() + "/envelope/"
     }
 
-    func getAuthHeader() -> String {
+    package func getAuthHeader() -> String {
         "Sentry sentry_version=7, sentry_key=\(publicKey), sentry_client=\(Sentry.VERSION), sentry_timestamp=\(Date().timeIntervalSince1970)"
     }
 
