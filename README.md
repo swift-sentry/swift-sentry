@@ -57,6 +57,46 @@ logger[metadataKey: "note"] = .string("some usefull information")
 ```
 
 
+## Metrics
+
+The `SwiftSentryMetrics` library sends [swift-metrics](https://github.com/apple/swift-metrics) to Sentry's [Application Metrics](https://docs.sentry.io/product/metrics/), as `trace_metric` envelope items in the format of the official Sentry SDKs. Sentry doesn't accept OpenTelemetry (OTLP) metrics.
+
+```swift
+  targets: [
+    .target(name: "MyApp", dependencies: [
+      .product(name: "SwiftSentryMetrics", package: "swift-sentry"),
+    ])
+  ]
+```
+
+```swift
+import Metrics
+import SwiftSentryMetrics
+
+let metrics = try SentryMetrics(dsn: "<Your Sentry DSN String>", release: "1.0.0", environment: "production")
+let metricsTask = Task { await metrics.processMetrics() }
+
+MetricsSystem.bootstrap(SentryMetricsFactory(metrics: metrics))
+
+Counter(label: "orders_total", dimensions: [("country", "NL")]).increment()
+```
+
+- Counters are sent as `counter` metrics, one per increment; Sentry adds them up.
+- Timers and recorders that aggregate are sent as `distribution` metrics (timers in nanoseconds), other recorders and meters as `gauge` metrics.
+- Dimensions are sent as attributes, and the release and environment as `sentry.release` and `sentry.environment`.
+- Metrics are buffered and sent in batches of up to 100, every 5 seconds or as soon as a batch is full. Call `finish()` to send the remaining metrics and end `processMetrics()`. With the `ServiceLifecycleSupport` trait, add `metrics` to a `ServiceGroup` instead, which does that on graceful shutdown.
+- Metrics are dropped while Sentry rate limits the `trace_metric` category, when the buffer is full, or when a request fails.
+
+Libraries can record metrics of their own: Vapor, for example, records two for every request. Pass `isIncluded` to send only some labels, and `traceID` to link a metric to the current trace (Sentry requires a trace ID; without one a random ID is sent):
+
+```swift
+MetricsSystem.bootstrap(SentryMetricsFactory(
+    metrics: metrics,
+    isIncluded: { $0.hasPrefix("myapp_") },
+    traceID: { currentTraceID }
+))
+```
+
 ## Running tests
 
 ```sh
@@ -88,6 +128,12 @@ The server keeps its data in memory only, so its DSN changes every time the cont
 To inspect the received events, log in at http://localhost:8000 with `test@example.com` / `admin_pass`. If port 8000 is already taken, start the server with `SENTRY_PORT=8001 docker compose up -d --wait` and use that port in the commands above.
 
 You can also point `SENTRY_INTEGRATION_DSN` at a real Sentry project. Use a project meant for testing, because every test run creates events there.
+
+GlitchTip doesn't support metrics, so the metrics integration test (`SentryMetricsIntegrationTests.swift`) uses its own variable, `SENTRY_METRICS_INTEGRATION_DSN`, which needs the DSN of a real Sentry project. It sends a counter, a distribution and a gauge with the environment `integration-test`; find them under Explore → Metrics.
+
+```sh
+SENTRY_METRICS_INTEGRATION_DSN="<DSN>" swift test --filter SentryMetricsIntegrationTests
+```
 
 # TODO
 - Additional repository `SentryVapor` to abtract logging with vapor requests. E.g. log hostnames, url, request-id
